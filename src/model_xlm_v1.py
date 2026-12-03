@@ -9,6 +9,12 @@ from transformers import (
 from sklearn.model_selection import train_test_split
 from sklearn.metrics import accuracy_score, f1_score
 
+device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+print("Using device:", device)
+
+if torch.cuda.is_available():
+    print("GPU:", torch.cuda.get_device_name(0))
+
 df = pd.read_csv(r'C:\Users\ramaz\Desktop\diplom\data\id\language_id.csv')
 # print(df.head())
 # print(df["language"].value_counts())
@@ -97,7 +103,10 @@ model = AutoModelForSequenceClassification.from_pretrained(
     label2id=labeltoid
 )
 
-loss_fn = torch.CrossEntropyLoss()
+model.to(device)
+print("Model device:", next(model.parameters()).device)
+
+loss_fn = torch.nn.CrossEntropyLoss()
 optimizer = torch.optim.AdamW(model.parameters(),lr = 2e-5) 
 
 model.train()
@@ -105,10 +114,11 @@ model.train()
 for i in range(10):
 
     total_loss = 0
+    counter = 0
     for batch in train_loader:
-        input_ids = batch["input_ids"]
-        att_mask = batch["attention_mask"]
-        labels = batch["labels"]
+        input_ids = batch["input_ids"].to(device)
+        att_mask = batch["attention_mask"].to(device)
+        labels = batch["labels"].to(device)
 
         optimizer.zero_grad()
 
@@ -119,9 +129,12 @@ for i in range(10):
 
         logits = outputs.logits
         loss = loss_fn(logits,labels)
+        total_loss += loss.item()
     
 
-        print("Loss:", loss.item())
+        if counter % 50 == 0:
+            print(f'Batch{counter};Loss:', loss.item())
+        counter += 1
 
         loss.backward()
 
@@ -140,7 +153,9 @@ test_sentences = [
     "Я сегодня ходил в университет.",
     "Столица России — Москва.",
     "Мне интересно машинное обучение.",
-    "Завтра мы пойдем в библиотеку."
+    "Завтра мы пойдем в библиотеку.",
+    "я вот думаю түсейінбе түспейінбе магистратураға",
+    "например телевизордың экраны қара түсті"
 ]
 
 model.eval()
@@ -156,8 +171,8 @@ for sentence in test_sentences:
 
     with torch.no_grad():
         outputs = model(
-            input_ids=encoding["input_ids"],
-            attention_mask=encoding["attention_mask"]
+            input_ids=encoding["input_ids"].to(device),
+            attention_mask=encoding["attention_mask"].to(device)
         )
 
         logits = outputs.logits
